@@ -30,6 +30,7 @@ export default function App() {
   const [fadingStrokes, setFadingStrokes] = useState([]);
   const [currentStroke, setCurrentStroke] = useState([]);
   const [otherStrokes, setOtherStrokes] = useState({});
+  const [otherCursors, setOtherCursors] = useState({}); // { userId: { x, y, color } }
   const [camera, setCamera] = useState({ x: 0, y: 0, z: 1 });
 
   // Tools & UI State
@@ -112,6 +113,12 @@ export default function App() {
       setFadingStrokes([]);
       setOtherStrokes({});
     });
+    
+    // Live Cursor Update
+    socket.on("cursor_move", ({ userId, x, y, color }) => {
+       setOtherCursors(prev => ({ ...prev, [userId]: { x, y, color } }));
+    });
+    
     return () => socket.off();
   }, [userId]);
 
@@ -187,13 +194,49 @@ export default function App() {
     Object.values(otherStrokes).forEach(s => {
       if (s && s.points) render(s.points, s.tool === 'laser' ? s.color : s.color + "50", s.size || brushSize, s.tool === 'laser', 1);
     });
+    
+    // Render Live Cursors (Pen-like)
+    Object.entries(otherCursors).forEach(([id, cursor]) => {
+        if (!cursor) return;
+        const { x, y, color } = cursor;
+        
+        ctx.save();
+        ctx.translate(x, y);
+        
+        // Draw Pen/Cursor Shape
+        ctx.fillStyle = color || "#000";
+        ctx.strokeStyle = "#fff";
+        ctx.lineWidth = 2;
+        
+        ctx.beginPath();
+        // Simple pointer shape
+        ctx.moveTo(0, 0);
+        ctx.lineTo(12, 12);
+        ctx.lineTo(4, 12);
+        ctx.lineTo(4, 18); // handle
+        ctx.lineTo(-4, 18);
+        ctx.lineTo(-4, 12);
+        ctx.lineTo(-12, 12);
+        ctx.closePath();
+        
+        ctx.fill();
+        ctx.stroke();
+        
+        ctx.restore();
+    });
+
     if (currentStroke.length > 0) render(currentStroke, penColor, brushSize, tool === 'laser');
 
     ctx.restore();
-  }, [elements, currentStroke, otherStrokes, fadingStrokes, camera, penColor, brushSize, bgColor, tool]);
+  }, [elements, currentStroke, otherStrokes, fadingStrokes, otherCursors, camera, penColor, brushSize, bgColor, tool]);
 
   // --- 2. Gestures: Handle Zoom Manually (Pinch) ---
   const bind = useGesture({
+    onMove: ({ xy: [cx, cy] }) => {
+        // Broadcast cursor position (Throttled by implicit network rate, but volatile)
+        const p = screenToWorld(cx, cy);
+        socket.emit("cursor_move", { userId, x: p.x, y: p.y, color: penColor });
+    },
     onDrag: ({ active, delta: [dx, dy], xy: [x, y], buttons, touches, shiftKey }) => {
       if (touches > 1 || (buttons === 1 && shiftKey)) {
         setCamera(p => ({ ...p, x: p.x + dx, y: p.y + dy }));
