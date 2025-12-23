@@ -41,6 +41,10 @@ io.on("connection", (socket) => {
     socket.volatile.broadcast.emit("live_stroke", { userId, points, color, size, tool });
   });
 
+  socket.on("cursor_move", (data) => {
+    socket.volatile.broadcast.emit("cursor_move", data);
+  });
+
   socket.on("end_live_stroke", (userId) => {
     socket.broadcast.emit("end_live_stroke", userId || socket.id);
   });
