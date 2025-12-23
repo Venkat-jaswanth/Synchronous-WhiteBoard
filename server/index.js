@@ -31,14 +31,14 @@ io.on("connection", (socket) => {
     socket.broadcast.emit("laser_stroke", data);
   });
 
-  
+
   socket.on("live_stroke", (data) => {
     const userId = data.userId || socket.id;
     const points = Array.isArray(data) ? data : data.points;
-    const { color, size } = data;
+    const { color, size, tool } = data;
 
     // Volatile broadcast for minimal latency (doesn't care if a packet is dropped)
-    socket.volatile.broadcast.emit("live_stroke", { userId, points, color, size });
+    socket.volatile.broadcast.emit("live_stroke", { userId, points, color, size, tool });
   });
 
   socket.on("end_live_stroke", (userId) => {
